@@ -1,6 +1,6 @@
 # Ask what happened to a shipment
 
-The answer you actually need is usually scattered across a scan event, a proof-of-delivery document, and an exception note. This small TypeScript service puts those records behind a single question route and returns the supporting passages as citations. Infrai provides an OpenAI-compatible `baseURL` for embeddings, plus vector search and reranking behind one `INFRAI_API_KEY`, so the flow keeps one credential from indexing through retrieval instead of stitching together separate vendors and auth paths.
+The useful answer is usually split across a scan event, a proof-of-delivery document, and an exception note. This small TypeScript service puts those records behind one question route and returns the matching passages as citations. Infrai supplies an OpenAI-compatible `baseURL` for embeddings plus vector search and reranking under a single `INFRAI_API_KEY`, so this workflow keeps one credential as it moves from indexing to retrieval.
 
 Start with the working shipment
 
@@ -27,19 +27,19 @@ curl -s http://localhost:3000/shipments/answer \
   -d '{"shipmentId":"SHP-2048","question":"Who signed the delivery and how many cartons were accepted?","topK":2}'
 ```
 
-The response includes a grounded answer built from the reranked passages and a `sources` array. In this sample, the cited proof states that Mei Chen signed and that the receiver accepted 12 cartons.
+The response contains a grounded answer assembled from the reranked passages and a `sources` array. For this sample, the cited proof says that Mei Chen signed and the receiver accepted 12 cartons.
 
 ## Follow a record through the desk
 
-`scripts/index_shipment.ts` is the concrete entry point. It validates each event, POD, or exception with Zod, creates the collection, embeds the record text, and upserts stable IDs derived from content. The HTTP `POST /shipments/index` route accepts the same `records` array after setup, which means you can add later document batches without changing the model shape.
+`scripts/index_shipment.ts` is the concrete starting point. It validates each event, POD, or exception with Zod, creates the collection, embeds the record text, and upserts stable content-derived IDs. The HTTP `POST /shipments/index` route accepts the same `records` array after setup, which makes later document batches easy to add without changing the model.
 
-`POST /shipments/answer` validates `shipmentId`, `question`, and `topK`. The service embeds the question, filters vector hits down to that shipment, reranks their text, and then returns the chosen text with record IDs. Normal API rejections keep their client status; rate limiting respects `Retry-After` or falls back to exponential backoff.
+`POST /shipments/answer` validates `shipmentId`, `question`, and `topK`. The service embeds the question, filters vector results to that shipment, reranks their text, then returns the selected text with record IDs. Ordinary API rejections retain their client status; rate limiting honors `Retry-After` or uses exponential backoff.
 
-The main failure mode is right at the retrieval boundary: `vector.query` expects the numeric `embedding`, not the raw question string. Keep that embedding call next to the query, the way `document_answer.ts` does, and the data path stays obvious when something breaks.
+The one real gotcha is at the retrieval boundary: `vector.query` needs the numeric `embedding`, not the question string. Keep that embedding call beside the query, as `document_answer.ts` does, and the data flow stays visible.
 
 ## Put in another logistics record
 
-Send domain-shaped JSON, not preformatted chunks:
+Send domain-shaped JSON rather than preformatted chunks:
 
 ```bash
 curl -s http://localhost:3000/shipments/index \
@@ -47,7 +47,7 @@ curl -s http://localhost:3000/shipments/index \
   -d '{"records":[{"kind":"exception","shipmentId":"SHP-2048","code":"damage","state":"resolved","owner":"Claims desk","resolution":"Photographs reviewed; replacement carton dispatched."}]}'
 ```
 
-Shipment events require `status`, `occurredAt`, `location`, and `note`. Proofs require `documentId`, `signedBy`, `deliveredAt`, and extracted `content`. Exceptions record a controlled `code`, their current `state`, an `owner`, and an optional `resolution`. PDF text extraction belongs upstream; this repository starts at the point where a logistics system already has document text ready to index.
+Shipment events require `status`, `occurredAt`, `location`, and `note`. Proofs require `documentId`, `signedBy`, `deliveredAt`, and extracted `content`. Exceptions record a controlled `code`, their current `state`, an `owner`, and an optional `resolution`. PDF text extraction belongs upstream; this repository starts where a logistics system has document text ready to index.
 
 ## Check the business decision
 
@@ -56,7 +56,7 @@ npm run typecheck
 npm test
 ```
 
-The focused test supplies a POD passage for `SHP-2048`. It expects the answer to preserve “signed by Mei Chen” and the citation to preserve “12 cartons”; it also checks the explicit no-match result for a different shipment. Because the test is deterministic, no API key is required.
+The focused test supplies a POD passage for `SHP-2048`. It expects the answer to retain “signed by Mei Chen” and the citation to retain “12 cartons”; it also checks the explicit no-match result for a different shipment. No API key is needed for this deterministic test.
 
 ## License
 
@@ -64,7 +64,7 @@ MIT
 
 ## Setting up for real use: Shipment Document Desk
 
-The code is intentionally simple. Before you put it in front of real traffic, here is what to wire up for Shipment Document Desk.
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Shipment Document Desk.
 
 **Account & key**
 
